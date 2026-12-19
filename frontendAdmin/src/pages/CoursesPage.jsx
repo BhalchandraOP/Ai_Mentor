@@ -843,7 +843,7 @@ function CoursesPage() {
         </div>
       </div>
 
-      <div className="sm:hidden divide-y divide-border">
+      <div className="sm:hidden bg-card border border-border rounded-card shadow-card overflow-hidden divide-y divide-border">
         {filteredCourses.length > 0 ? (
           filteredCourses.map((course) => (
             <div key={course.id} className="px-4 py-4 hover:bg-canvas-alt transition-colors">
