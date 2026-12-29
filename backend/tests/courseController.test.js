@@ -143,7 +143,10 @@ test("getCourses sanitizes pagination and returns only formatted published cours
   await getCourses({ query: { page: "-4", limit: "0" } }, res);
   assert.deepEqual(query, {
     where: { status: "published" },
-    order: [["createdAt", "ASC"]],
+    order: [
+      ["createdAt", "ASC"],
+      ["id", "ASC"],
+    ],
     limit: 10,
     offset: 0,
   });
@@ -1283,6 +1286,69 @@ test("getCourses returns server-paginated results, safe filters, whitelisted sor
   });
   assert.equal(state.body.courses.length, 1);
   assert.equal(state.body.courses[0].id, 2);
+});
+
+test("getCourses paginates deterministically across equal and different timestamps and excludes hidden courses", async () => {
+  const dataset = [
+    course({ id: 4, title: "Tied D", createdAt: "2026-01-02T00:00:00.000Z", status: "published" }),
+    course({ id: 2, title: "Tied B", createdAt: "2026-01-02T00:00:00.000Z", status: "published" }),
+    course({
+      id: 99,
+      title: "Hidden Draft",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      status: "draft",
+    }),
+    course({
+      id: 1,
+      title: "Earliest",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      status: "published",
+    }),
+    course({ id: 3, title: "Tied C", createdAt: "2026-01-02T00:00:00.000Z", status: "published" }),
+  ];
+
+  Course.findAndCountAll = async (options) => {
+    assert.deepEqual(options.order, [
+      ["createdAt", "ASC"],
+      ["id", "ASC"],
+    ]);
+
+    const filtered = dataset.filter((item) => item.status === options.where.status);
+    const sorted = [...filtered].sort((a, b) => {
+      for (const [field, direction] of options.order) {
+        const cmp = a[field] < b[field] ? -1 : a[field] > b[field] ? 1 : 0;
+        if (cmp !== 0) return direction === "DESC" ? -cmp : cmp;
+      }
+      return 0;
+    });
+
+    const rows = sorted.slice(options.offset, options.offset + options.limit);
+    return { rows, count: filtered.length };
+  };
+
+  const page1First = response();
+  await getCourses({ query: { page: "1", limit: "2" } }, page1First.res);
+
+  const page2First = response();
+  await getCourses({ query: { page: "2", limit: "2" } }, page2First.res);
+
+  // Repeat reads against unchanged data to verify stable page boundaries
+  const page1Second = response();
+  await getCourses({ query: { page: "1", limit: "2" } }, page1Second.res);
+
+  const page2Second = response();
+  await getCourses({ query: { page: "2", limit: "2" } }, page2Second.res);
+
+  assert.deepEqual(
+    page1First.state.body.map((c) => c.id),
+    [1, 2],
+  );
+  assert.deepEqual(
+    page2First.state.body.map((c) => c.id),
+    [3, 4],
+  );
+  assert.deepEqual(page1Second.state.body, page1First.state.body);
+  assert.deepEqual(page2Second.state.body, page2First.state.body);
 });
 
 test("getCoursesQuerySchema rejects invalid sort, price, page, and limit values", () => {

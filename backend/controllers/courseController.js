@@ -307,7 +307,10 @@ const getCourses = async (req, res, next) => {
     if (!catalog.isCatalogRequest) {
       const { rows } = await Course.findAndCountAll({
         where: { status: "published" },
-        order: [["createdAt", "ASC"]],
+        order: [
+          ["createdAt", "ASC"],
+          ["id", "ASC"],
+        ],
         limit: catalog.limit,
         offset: catalog.offset,
       });
